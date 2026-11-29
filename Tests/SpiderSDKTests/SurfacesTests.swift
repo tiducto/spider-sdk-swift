@@ -340,6 +340,26 @@ final class RealtimeTests: XCTestCase {
         XCTAssertNil(updates.updateFor(tripId: "1:T4")?.vehicle)
     }
 
+    func testTripUpdatesMapProgressPresentWithoutFractionAndAbsent() async throws {
+        let body = """
+        {"serviceDate":"2026-01-01","tripUpdates":[\
+        {"tripId":"1:T1","stopTimeUpdates":[],"progress":{"stopSequence":5,"departed":true,"fraction":0.4,"timestamp":1790056790}},\
+        {"tripId":"1:T2","stopTimeUpdates":[],"progress":{"stopSequence":1,"departed":false,"timestamp":1790056800}},\
+        {"tripId":"1:T3","stopTimeUpdates":[]}],"missing":[]}
+        """
+        let (client, _) = makeClient { _ in json(body) }
+        guard case .success(let updates) = try await client.realtime.tripUpdates(serviceDate: "2026-01-01", tripIds: ["1:T1", "1:T2", "1:T3"]) else {
+            return XCTFail("expected success")
+        }
+        XCTAssertEqual(updates.updateFor(tripId: "1:T1")?.progress, TripProgress(
+            stopSequence: 5, departed: true, fraction: 0.4, timestampEpochMs: 1_790_056_790_000
+        ))
+        XCTAssertEqual(updates.updateFor(tripId: "1:T2")?.progress, TripProgress(
+            stopSequence: 1, departed: false, fraction: nil, timestampEpochMs: 1_790_056_800_000
+        ))
+        XCTAssertNil(updates.updateFor(tripId: "1:T3")?.progress)
+    }
+
     func testTripUpdatesValidatesLikeDelaysWithoutRequest() async throws {
         let (client, mock) = makeClient { _ in json(#"{"serviceDate":"2026-01-01","tripUpdates":[],"missing":[]}"#) }
         let cases: [(String, [String], String, String)] = [
@@ -512,6 +532,6 @@ final class EnumsAndPolylineTests: XCTestCase {
 
     func testClientExposesContractVersion() {
         let (client, _) = makeClient { _ in json("{}") }
-        XCTAssertEqual(client.contractVersion, "1.12")
+        XCTAssertEqual(client.contractVersion, "1.13")
     }
 }
