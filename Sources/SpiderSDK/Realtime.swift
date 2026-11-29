@@ -149,6 +149,24 @@ public struct TripUpdate: Sendable, Equatable {
     public let modifications: [TripModification]
     /// The vehicle the feed reports running this trip run. Nil when the update names none.
     public let vehicle: TripVehicle?
+    /// Where the run's vehicle is along the trip, as Spider measures it from the vehicle's positions on the trip's
+    /// path. Nil while Spider doesn't track the run.
+    public let progress: TripProgress?
+}
+
+/// A trip run's progress along its stops, measured by Spider from its vehicle's positions. The stops before
+/// `stopSequence` have been left, and so has that stop when `departed` is true: their stop-time updates carry the
+/// times measured there, or `NO_DATA` when none was, never a prediction. The stops after it are ahead.
+public struct TripProgress: Sendable, Equatable {
+    /// GTFS `stop_sequence` of the stop the vehicle is at, or last left: the routing trip's `stopPosition`.
+    public let stopSequence: Int
+    /// False while the vehicle is at that stop, true once it has left it for the next.
+    public let departed: Bool
+    /// How far the vehicle is from that stop to the next along the trip's path, 0 to 1; 0 while not departed. Nil
+    /// when the path doesn't place both stops.
+    public let fraction: Double?
+    /// When the vehicle position the progress is measured from was taken.
+    public let timestampEpochMs: Int64
 }
 
 /// Result of `SpiderRealtime.tripUpdates`: the updates of every trip run the feed reported or modified on one GTFS
@@ -405,6 +423,12 @@ private func mapTripUpdate(_ u: TripUpdateDto) -> TripUpdate {
                 id: $0.id, label: $0.label, wheelchairAccessible: vehicleWheelchair($0.wheelchairAccessible),
                 airConditioning: $0.airConditioning, wifi: $0.wifi, cardPayment: $0.cardPayment
             )
+        },
+        progress: u.progress.map {
+            TripProgress(
+                stopSequence: $0.stopSequence, departed: $0.departed, fraction: $0.fraction,
+                timestampEpochMs: $0.timestamp * 1000
+            )
         }
     )
 }
@@ -546,6 +570,14 @@ private struct TripUpdateDto: Decodable {
     let stopTimeUpdates: [StopTimeUpdateDto]
     let modifications: [TripModificationDto]?
     let vehicle: TripUpdateVehicleDto?
+    let progress: TripProgressDto?
+}
+
+private struct TripProgressDto: Decodable {
+    let stopSequence: Int
+    let departed: Bool
+    let fraction: Double?
+    let timestamp: Int64
 }
 
 private struct TripUpdateVehicleDto: Decodable {
