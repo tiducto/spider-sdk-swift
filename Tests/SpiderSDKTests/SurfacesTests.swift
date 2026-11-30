@@ -340,24 +340,35 @@ final class RealtimeTests: XCTestCase {
         XCTAssertNil(updates.updateFor(tripId: "1:T4")?.vehicle)
     }
 
-    func testTripUpdatesMapProgressPresentWithoutFractionAndAbsent() async throws {
+    func testTripUpdatesMapProgressMeasuredEstimatedNeverMeasuredAndAbsent() async throws {
         let body = """
         {"serviceDate":"2026-01-01","tripUpdates":[\
-        {"tripId":"1:T1","stopTimeUpdates":[],"progress":{"stopSequence":5,"departed":true,"fraction":0.4,"timestamp":1790056790}},\
-        {"tripId":"1:T2","stopTimeUpdates":[],"progress":{"stopSequence":1,"departed":false,"timestamp":1790056800}},\
-        {"tripId":"1:T3","stopTimeUpdates":[]}],"missing":[]}
+        {"tripId":"1:T1","stopTimeUpdates":[],"progress":{"type":"measured","stopSequence":5,"departed":true,"fraction":0.4,"timestamp":1790056790,"lastMeasured":{"stopSequence":5,"timestamp":1790056790}}},\
+        {"tripId":"1:T2","stopTimeUpdates":[],"progress":{"type":"estimated","stopSequence":7,"departed":true,"fraction":0.25,"timestamp":1790056850,"lastMeasured":{"stopSequence":6,"timestamp":1790056700}}},\
+        {"tripId":"1:T3","stopTimeUpdates":[],"progress":{"type":"estimated","stopSequence":1,"departed":false,"timestamp":1790056800,"lastMeasured":null}},\
+        {"tripId":"1:T4","stopTimeUpdates":[],"progress":{"type":"predicted","stopSequence":2,"departed":false,"fraction":0,"timestamp":1790056800,"lastMeasured":null}},\
+        {"tripId":"1:T5","stopTimeUpdates":[]}],"missing":[]}
         """
         let (client, _) = makeClient { _ in json(body) }
-        guard case .success(let updates) = try await client.realtime.tripUpdates(serviceDate: "2026-01-01", tripIds: ["1:T1", "1:T2", "1:T3"]) else {
+        guard case .success(let updates) = try await client.realtime.tripUpdates(
+            serviceDate: "2026-01-01", tripIds: ["1:T1", "1:T2", "1:T3", "1:T4", "1:T5"]
+        ) else {
             return XCTFail("expected success")
         }
         XCTAssertEqual(updates.updateFor(tripId: "1:T1")?.progress, TripProgress(
-            stopSequence: 5, departed: true, fraction: 0.4, timestampEpochMs: 1_790_056_790_000
+            type: .measured, stopSequence: 5, departed: true, fraction: 0.4, timestampEpochMs: 1_790_056_790_000,
+            lastMeasured: TripMeasurement(stopSequence: 5, timestampEpochMs: 1_790_056_790_000)
         ))
         XCTAssertEqual(updates.updateFor(tripId: "1:T2")?.progress, TripProgress(
-            stopSequence: 1, departed: false, fraction: nil, timestampEpochMs: 1_790_056_800_000
+            type: .estimated, stopSequence: 7, departed: true, fraction: 0.25, timestampEpochMs: 1_790_056_850_000,
+            lastMeasured: TripMeasurement(stopSequence: 6, timestampEpochMs: 1_790_056_700_000)
         ))
-        XCTAssertNil(updates.updateFor(tripId: "1:T3")?.progress)
+        XCTAssertEqual(updates.updateFor(tripId: "1:T3")?.progress, TripProgress(
+            type: .estimated, stopSequence: 1, departed: false, fraction: nil, timestampEpochMs: 1_790_056_800_000,
+            lastMeasured: nil
+        ))
+        XCTAssertEqual(updates.updateFor(tripId: "1:T4")?.progress?.type, .unknown)
+        XCTAssertNil(updates.updateFor(tripId: "1:T5")?.progress)
     }
 
     func testTripUpdatesValidatesLikeDelaysWithoutRequest() async throws {

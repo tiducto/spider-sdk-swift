@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.14.0
+
+Targets Spider API contract 1.14.
+
+### Added
+
+- **`TripProgress.type`** (`TripProgressType`): `.measured` for the vehicle's latest measured position (at most one
+  cache window old, or at the trip's last stop), `.estimated` for the vehicle placed at `timestampEpochMs` on the
+  run's forecast times (the stop-time updates' times, the timetable where they give none), so progress keeps moving
+  between positions, and is given for a run Spider hasn't measured. An unrecognized value maps to `.unknown`.
+- **`TripProgress.lastMeasured`** (`TripMeasurement?`): Spider's latest measurement of the vehicle on the run, however
+  old, with `stopSequence` and `timestampEpochMs`; the same stop and time as the progress when `.measured`. Nil when
+  Spider has never measured the run. An estimate starts from it, never goes back behind it and never passes the
+  trip's last stop; the stops before `lastMeasured.stopSequence` (and that stop once departed) are the ones left.
+
+### Changed
+
+- **`TripProgress.timestampEpochMs`** is the measured position's time when `.measured`, the time of the estimate when
+  `.estimated`. **`TripProgress.fraction`**, when estimated, is the share of the hop's forecast time elapsed.
+- **`TripUpdate.progress`** is now also given between positions and for unmeasured runs; it is nil while the run is
+  quiet (no position nor producer trip update for 300 s, unless it has reached its last stop), before its vehicle
+  reaches its first stop, and for a canceled run.
+
 ## 1.13.0
 
 Targets Spider API contract 1.13.
