@@ -149,23 +149,44 @@ public struct TripUpdate: Sendable, Equatable {
     public let modifications: [TripModification]
     /// The vehicle the feed reports running this trip run. Nil when the update names none.
     public let vehicle: TripVehicle?
-    /// Where the run's vehicle is along the trip, as Spider measures it from the vehicle's positions on the trip's
-    /// path. Nil while Spider doesn't track the run.
+    /// Where the run's vehicle is along the trip: measured by Spider from the vehicle's positions on the trip's path,
+    /// or estimated on the run's forecast times between them. Nil while the run is quiet (no position nor producer
+    /// trip update for 300 s, unless it has reached its last stop), before its vehicle reaches its first stop, and for
+    /// a canceled run.
     public let progress: TripProgress?
 }
 
-/// A trip run's progress along its stops, measured by Spider from its vehicle's positions. The stops before
-/// `stopSequence` have been left, and so has that stop when `departed` is true: their stop-time updates carry the
-/// times measured there, or `NO_DATA` when none was, never a prediction. The stops after it are ahead.
+/// A trip run's progress along its stops at `timestampEpochMs`, measured by Spider from its vehicle's positions or
+/// estimated on the run's forecast times (the stop-time updates' times, the timetable where they give none). An
+/// estimate starts from `lastMeasured`, never goes back behind it and never passes the trip's last stop. The stops
+/// before `lastMeasured.stopSequence` have been left, and so has that stop when the vehicle had departed it: their
+/// stop-time updates carry the times measured there, or `NO_DATA` when none was, never a prediction. The stops after
+/// it are ahead, the estimated `stopSequence` included.
 public struct TripProgress: Sendable, Equatable {
+    /// `.measured`: the vehicle's latest measured position, at most one cache window old, or at the trip's last stop.
+    /// `.estimated`: the vehicle placed at `timestampEpochMs` on the run's forecast times.
+    public let type: TripProgressType
     /// GTFS `stop_sequence` of the stop the vehicle is at, or last left: the routing trip's `stopPosition`.
     public let stopSequence: Int
     /// False while the vehicle is at that stop, true once it has left it for the next.
     public let departed: Bool
-    /// How far the vehicle is from that stop to the next along the trip's path, 0 to 1; 0 while not departed. Nil
-    /// when the path doesn't place both stops.
+    /// How far the vehicle is from that stop to the next, 0 to 1; 0 while not departed. Measured, by distance along
+    /// the trip's path; estimated, by the share of the hop's forecast time elapsed. Nil when the path doesn't place
+    /// both stops.
     public let fraction: Double?
-    /// When the vehicle position the progress is measured from was taken.
+    /// The measured position's time when `.measured`, the time of the estimate when `.estimated`.
+    public let timestampEpochMs: Int64
+    /// Spider's latest measurement of the vehicle on the run, however old: the same stop and time as the progress
+    /// when `.measured`. Nil when Spider has never measured the run, which is then estimated from its producer's trip
+    /// update alone.
+    public let lastMeasured: TripMeasurement?
+}
+
+/// A vehicle position Spider measured on its run's path.
+public struct TripMeasurement: Sendable, Equatable {
+    /// GTFS `stop_sequence` of the stop the vehicle was at, or had last left.
+    public let stopSequence: Int
+    /// When the position was taken.
     public let timestampEpochMs: Int64
 }
 
@@ -426,8 +447,12 @@ private func mapTripUpdate(_ u: TripUpdateDto) -> TripUpdate {
         },
         progress: u.progress.map {
             TripProgress(
+                type: TripProgressType.fromWire($0.type),
                 stopSequence: $0.stopSequence, departed: $0.departed, fraction: $0.fraction,
-                timestampEpochMs: $0.timestamp * 1000
+                timestampEpochMs: $0.timestamp * 1000,
+                lastMeasured: $0.lastMeasured.map {
+                    TripMeasurement(stopSequence: $0.stopSequence, timestampEpochMs: $0.timestamp * 1000)
+                }
             )
         }
     )
@@ -574,9 +599,16 @@ private struct TripUpdateDto: Decodable {
 }
 
 private struct TripProgressDto: Decodable {
+    let type: String
     let stopSequence: Int
     let departed: Bool
     let fraction: Double?
+    let timestamp: Int64
+    let lastMeasured: TripMeasurementDto?
+}
+
+private struct TripMeasurementDto: Decodable {
+    let stopSequence: Int
     let timestamp: Int64
 }
 

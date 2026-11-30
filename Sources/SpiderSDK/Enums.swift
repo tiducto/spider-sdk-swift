@@ -97,6 +97,18 @@ public enum OccupancyStatus: String, Sendable, CaseIterable {
     }
 }
 
+/// How a `TripProgress` places the vehicle: from a measured position, or estimated on the run's forecast times.
+/// Unrecognized values map to `.unknown`.
+public enum TripProgressType: String, Sendable, CaseIterable {
+    case measured = "measured"
+    case estimated = "estimated"
+    case unknown = "unknown"
+
+    static func fromWire(_ raw: String) -> TripProgressType {
+        TripProgressType(rawValue: raw) ?? .unknown
+    }
+}
+
 /// The realtime state of a departure/leg. Unrecognized values map to `.unknown`.
 public enum RealtimeState: String, Sendable, CaseIterable {
     case added = "ADDED"
