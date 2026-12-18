@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.15.0
+
+Targets Spider API contract 1.15. Breaking (the typical-delay rename and the `EstimatedDelays` shape), released as a
+minor under contract waiver `reliability-arrival-departure`.
+
+### Added
+
+- **Level times.** With a `reliability`, arrivals use the history's late side (p50/p70/p90) and departures its early
+  side; a live trip's are predicted from the stops its vehicle has passed. `Departure` and `TripStop` gain
+  **`levelArrivalEpochMs`** and **`levelDepartureEpochMs`** (`Int64?`); `Leg` gains **`startLevel`** and
+  **`endLevel`** (ISO-8601 `String?`; the time to be at the stop by, and the arrival at the level) with
+  **`startLevelDelaySeconds`** and **`endLevelDelaySeconds`** (`Int?`, the difference from the schedule). Nil
+  without `reliability`, on a canceled trip, and for a live trip at a passed stop or without a level prediction.
+- **`typicalDepartureDelaySeconds`** (`Int?`, never above 0) on `Leg`, `Departure` and `TripStop`: how early the trip
+  departs at the level, from history. Nil for a live trip, like `typicalArrivalDelaySeconds`.
+- **`LevelDelays`**: `arrivalDelaySeconds` (`Int`, never below 0) and `departureDelaySeconds` (`Int?`, never above 0,
+  nil when the history has no early side at the stop).
+
+### Changed
+
+- **`Departure.typicalDelaySeconds` and `TripStop.typicalDelaySeconds` are renamed `typicalArrivalDelaySeconds`.**
+- **`EstimatedDelays`** is now `standard`, `safe` and `verySafe`, each a `LevelDelays`, replacing `standardSeconds`,
+  `safeSeconds` and `verySafeSeconds`.
+- **Planning with `PlanOptions.reliability`** boards only trips whose level departure the rider makes, arrives at the
+  level arrival, and holds a transfer only when the feeder's level arrival plus the walk makes the next level
+  departure. The scheduled and estimated times stay the schedule and realtime.
+
 ## 1.14.0
 
 Targets Spider API contract 1.14.

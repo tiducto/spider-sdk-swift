@@ -7,13 +7,13 @@ final class RoutingTests: XCTestCase {
       "itineraries":[{
         "start":"2026-08-21T10:00:00Z","end":"2026-08-21T10:30:00Z","duration":1800,"waitingTime":120,"numberOfTransfers":1,
         "legs":[{
-          "start":{"scheduledTime":"2026-08-21T10:00:00Z"},
-          "end":{"scheduledTime":"2026-08-21T10:15:00Z"},
+          "start":{"scheduledTime":"2026-08-21T10:00:00Z","level":{"time":"2026-08-21T09:59:00Z","delay":"-PT1M"}},
+          "end":{"scheduledTime":"2026-08-21T10:15:00Z","level":{"time":"2026-08-21T10:16:30Z","delay":"PT1M30S"}},
           "from":{"name":"A","stopPosition":2,"stop":{"gtfsId":"S1","wheelchairBoarding":"POSSIBLE","platformCode":"3","zoneId":"P"}},
           "to":{"name":"B","stopPosition":5,"stop":{"gtfsId":"S2","wheelchairBoarding":"NOT_POSSIBLE","platformCode":"B","zoneId":"0"}},
           "mode":"BUS","route":{"gtfsId":"1:R12","shortName":"12","longName":"Line 12","color":"FF0000","textColor":"FFFFFF"},"headsign":"Downtown",
           "realtimeState":"SCHEDULED","realTime":false,"serviceDate":"2026-08-21","distance":1500.0,"duration":900,
-          "trip":{"gtfsId":"T1","bikesAllowed":"ALLOWED"},"typicalArrivalDelay":90,"interlineWithPreviousLeg":true,"pickupType":"COORDINATE_WITH_DRIVER","dropoffType":"CALL_AGENCY",
+          "trip":{"gtfsId":"T1","bikesAllowed":"ALLOWED"},"typicalArrivalDelay":90,"typicalDepartureDelay":-60,"interlineWithPreviousLeg":true,"pickupType":"COORDINATE_WITH_DRIVER","dropoffType":"CALL_AGENCY",
           "legGeometry":{"points":"_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI"}
         }]
       }],
@@ -51,6 +51,13 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(leg.fromZoneId, "P")
         XCTAssertEqual(leg.toZoneId, "0")
         XCTAssertEqual(leg.typicalArrivalDelaySeconds, 90)
+        XCTAssertEqual(leg.typicalDepartureDelaySeconds, -60)
+        // The level times: be at the stop by the start level, arrive by the end level.
+        XCTAssertEqual(leg.startLevel, "2026-08-21T09:59:00Z")
+        XCTAssertEqual(leg.startLevelDelaySeconds, -60)
+        XCTAssertEqual(leg.endLevel, "2026-08-21T10:16:30Z")
+        XCTAssertEqual(leg.endLevelDelaySeconds, 90)
+        XCTAssertNil(leg.startEstimated)
         XCTAssertTrue(leg.interlineWithPreviousLeg)
         XCTAssertEqual(leg.fromStopPosition, 2)
         XCTAssertEqual(leg.toStopPosition, 5)
@@ -63,8 +70,8 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(req.path, "/routing/v1/plan")
         XCTAssertEqual(req.httpMethod, "POST")
         XCTAssertEqual(req.value(forHTTPHeaderField: "apikey"), "secret-key")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.14")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-sdk"), "swift/1.14.0")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.15")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-sdk"), "swift/1.15.0")
         XCTAssertEqual(req.value(forHTTPHeaderField: "content-type"), "application/json")
         let body = req.bodyJSON
         XCTAssertNil(body["id"])
@@ -701,6 +708,11 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(leg.dropoffType, .scheduled)
         // A leg with no route or stops (a walk) has no display fields, no typical delay and no interline.
         XCTAssertNil(leg.typicalArrivalDelaySeconds)
+        XCTAssertNil(leg.typicalDepartureDelaySeconds)
+        XCTAssertNil(leg.startLevel)
+        XCTAssertNil(leg.endLevel)
+        XCTAssertNil(leg.startLevelDelaySeconds)
+        XCTAssertNil(leg.endLevelDelaySeconds)
         XCTAssertFalse(leg.interlineWithPreviousLeg)
         XCTAssertNil(leg.serviceDate)
         XCTAssertNil(leg.tripGtfsId)
@@ -856,8 +868,8 @@ final class RoutingTests: XCTestCase {
     func testDeparturesMapsEveryRowWithServiceDate() async throws {
         let body = """
         {"stop":{"gtfsId":"S","name":"Main Square","wheelchairBoarding":"POSSIBLE","stoptimesWithoutPatterns":[
-          {"serviceDay":1700000000,"serviceDate":"2023-11-14","scheduledDeparture":36000,"realtimeDeparture":36060,"realtime":true,"realtimeState":"UPDATED","typicalDelay":45,"stopPosition":7,"pickupType":"COORDINATE_WITH_DRIVER","dropoffType":"NONE","headsign":"Airport","stop":{"gtfsId":"S:P2","platformCode":"2"},"trip":{"gtfsId":"T1","bikesAllowed":"ALLOWED","wheelchairAccessible":"POSSIBLE","route":{"gtfsId":"1:R12","shortName":"12","longName":"Line 12","mode":"BUS","color":"00A0E0","textColor":"000000"}}},
-          {"serviceDay":1700000000,"serviceDate":"2023-11-14","scheduledDeparture":36300,"realtimeDeparture":36300,"realtime":false,"realtimeState":"SCHEDULED","typicalDelay":null,"pickupType":"SCHEDULED","dropoffType":"SCHEDULED","headsign":"main square","stop":{"gtfsId":"S:P1","platformCode":null},"trip":{"gtfsId":"T2","bikesAllowed":"NO_INFORMATION","wheelchairAccessible":"NO_INFORMATION","route":{"gtfsId":"1:R5","shortName":"5","longName":null,"mode":"TRAM","color":null,"textColor":null}}}
+          {"serviceDay":1700000000,"serviceDate":"2023-11-14","scheduledDeparture":36000,"realtimeDeparture":36060,"realtime":true,"realtimeState":"UPDATED","typicalArrivalDelay":45,"typicalDepartureDelay":-20,"levelArrival":36090,"levelDeparture":36040,"stopPosition":7,"pickupType":"COORDINATE_WITH_DRIVER","dropoffType":"NONE","headsign":"Airport","stop":{"gtfsId":"S:P2","platformCode":"2"},"trip":{"gtfsId":"T1","bikesAllowed":"ALLOWED","wheelchairAccessible":"POSSIBLE","route":{"gtfsId":"1:R12","shortName":"12","longName":"Line 12","mode":"BUS","color":"00A0E0","textColor":"000000"}}},
+          {"serviceDay":1700000000,"serviceDate":"2023-11-14","scheduledDeparture":36300,"realtimeDeparture":36300,"realtime":false,"realtimeState":"SCHEDULED","typicalArrivalDelay":null,"typicalDepartureDelay":null,"levelArrival":null,"pickupType":"SCHEDULED","dropoffType":"SCHEDULED","headsign":"main square","stop":{"gtfsId":"S:P1","platformCode":null},"trip":{"gtfsId":"T2","bikesAllowed":"NO_INFORMATION","wheelchairAccessible":"NO_INFORMATION","route":{"gtfsId":"1:R5","shortName":"5","longName":null,"mode":"TRAM","color":null,"textColor":null}}}
         ]}}
         """
         let (client, mock) = makeClient { _ in json(body) }
@@ -872,7 +884,10 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(d.mode, .bus)
         XCTAssertEqual(d.realtimeState, .updated)
         XCTAssertTrue(d.isRealtime)
-        XCTAssertEqual(d.typicalDelaySeconds, 45)
+        XCTAssertEqual(d.typicalArrivalDelaySeconds, 45)
+        XCTAssertEqual(d.typicalDepartureDelaySeconds, -20)
+        XCTAssertEqual(d.levelArrivalEpochMs, (1_700_000_000 + 36_090) * 1000)
+        XCTAssertEqual(d.levelDepartureEpochMs, (1_700_000_000 + 36_040) * 1000)
         XCTAssertEqual(d.routeGtfsId, "1:R12")
         XCTAssertEqual(d.routeColor, "00A0E0")
         XCTAssertEqual(d.routeTextColor, "000000")
@@ -888,7 +903,10 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(bare.realtimeTimeEpochMs, bare.scheduledTimeEpochMs)
         XCTAssertNil(bare.platformCode)
         XCTAssertNil(bare.wheelchairAccessible)
-        XCTAssertNil(bare.typicalDelaySeconds)
+        XCTAssertNil(bare.typicalArrivalDelaySeconds)
+        XCTAssertNil(bare.typicalDepartureDelaySeconds)
+        XCTAssertNil(bare.levelArrivalEpochMs)
+        XCTAssertNil(bare.levelDepartureEpochMs)
         XCTAssertEqual(d.stopPosition, 7)
         XCTAssertNil(bare.stopPosition)
         XCTAssertEqual(d.pickupType, .coordinateWithDriver)
@@ -1087,8 +1105,8 @@ final class RoutingTests: XCTestCase {
     func testTripMapsStopsGeometryAndEnums() async throws {
         let body = """
         {"trip":{"gtfsId":"T1","directionId":"0","tripHeadsign":"Airport","bikesAllowed":"NOT_ALLOWED","wheelchairAccessible":"NOT_POSSIBLE","route":{"gtfsId":"1:R12","shortName":"12","longName":"Line 12","mode":"BUS","color":"FF0000","textColor":"FFFFFF"},"stoptimesForDate":[
-          {"serviceDay":1700000000,"scheduledArrival":36000,"scheduledDeparture":36030,"realtimeArrival":36050,"realtimeDeparture":36080,"realtime":true,"realtimeState":"UPDATED","typicalDelay":30,"stopPosition":3,"geometryIndex":2,"pickupType":"SCHEDULED","dropoffType":"COORDINATE_WITH_DRIVER","stop":{"gtfsId":"S1","name":"A","lat":49.19,"lon":16.61,"wheelchairBoarding":"POSSIBLE","platformCode":"1","zoneId":"P","parentStation":{"gtfsId":"1:ST1","name":"A station"}}},
-          {"serviceDay":1700000000,"scheduledArrival":36600,"scheduledDeparture":36600,"realtimeArrival":36600,"realtimeDeparture":36600,"realtime":false,"realtimeState":"SCHEDULED","typicalDelay":null,"stopPosition":5,"pickupType":null,"dropoffType":null,"stop":{"gtfsId":"S2","name":"B","lat":49.2,"lon":16.62,"wheelchairBoarding":"NO_INFORMATION","platformCode":null,"zoneId":null}}
+          {"serviceDay":1700000000,"scheduledArrival":36000,"scheduledDeparture":36030,"realtimeArrival":36050,"realtimeDeparture":36080,"realtime":true,"realtimeState":"UPDATED","typicalArrivalDelay":30,"typicalDepartureDelay":-15,"levelArrival":36110,"levelDeparture":36065,"stopPosition":3,"geometryIndex":2,"pickupType":"SCHEDULED","dropoffType":"COORDINATE_WITH_DRIVER","stop":{"gtfsId":"S1","name":"A","lat":49.19,"lon":16.61,"wheelchairBoarding":"POSSIBLE","platformCode":"1","zoneId":"P","parentStation":{"gtfsId":"1:ST1","name":"A station"}}},
+          {"serviceDay":1700000000,"scheduledArrival":36600,"scheduledDeparture":36600,"realtimeArrival":36600,"realtimeDeparture":36600,"realtime":false,"realtimeState":"SCHEDULED","typicalArrivalDelay":null,"typicalDepartureDelay":null,"levelArrival":null,"levelDeparture":null,"stopPosition":5,"pickupType":null,"dropoffType":null,"stop":{"gtfsId":"S2","name":"B","lat":49.2,"lon":16.62,"wheelchairBoarding":"NO_INFORMATION","platformCode":null,"zoneId":null}}
         ],"tripGeometry":{"points":"_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI","length":3}}}
         """
         let (client, mock) = makeClient { _ in json(body) }
@@ -1110,8 +1128,14 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(trip.stops[0].wheelchairBoarding, .possible)
         XCTAssertEqual(trip.stops[0].platformCode, "1")
         XCTAssertEqual(trip.stops[0].zoneId, "P")
-        XCTAssertEqual(trip.stops[0].typicalDelaySeconds, 30)
-        XCTAssertNil(trip.stops[1].typicalDelaySeconds)
+        XCTAssertEqual(trip.stops[0].typicalArrivalDelaySeconds, 30)
+        XCTAssertEqual(trip.stops[0].typicalDepartureDelaySeconds, -15)
+        XCTAssertEqual(trip.stops[0].levelArrivalEpochMs, (1_700_000_000 + 36_110) * 1000)
+        XCTAssertEqual(trip.stops[0].levelDepartureEpochMs, (1_700_000_000 + 36_065) * 1000)
+        XCTAssertNil(trip.stops[1].typicalArrivalDelaySeconds)
+        XCTAssertNil(trip.stops[1].typicalDepartureDelaySeconds)
+        XCTAssertNil(trip.stops[1].levelArrivalEpochMs)
+        XCTAssertNil(trip.stops[1].levelDepartureEpochMs)
         XCTAssertNil(trip.stops[1].platformCode)
         XCTAssertNil(trip.stops[1].zoneId)
         XCTAssertEqual(trip.stops[0].parentStation, ParentStation(gtfsId: "1:ST1", name: "A station"))
@@ -1187,16 +1211,21 @@ final class RoutingTests: XCTestCase {
 
     func testEstimatedDelaysGetsByQueryAndMapsByLevel() async throws {
         // Entries out of order: mapped by `reliability`, not position.
-        let body = #"{"estimatedDelays":[{"reliability":"VERY_SAFE","delay":240},{"reliability":"STANDARD","delay":0},{"reliability":"SAFE","delay":90}]}"#
+        // A null or absent departureDelay maps to nil.
+        let body = #"{"estimatedDelays":[{"reliability":"VERY_SAFE","arrivalDelay":240,"departureDelay":-90},{"reliability":"STANDARD","arrivalDelay":0,"departureDelay":null},{"reliability":"SAFE","arrivalDelay":90}]}"#
         let (client, mock) = makeClient { _ in json(body) }
         let result = try await client.routing.estimatedDelays("1:T 1", serviceDate: "2026-08-21", stopPosition: 3)
         guard case .success(let delays?) = result else { return XCTFail("expected delays") }
-        XCTAssertEqual(delays, EstimatedDelays(standardSeconds: 0, safeSeconds: 90, verySafeSeconds: 240))
+        XCTAssertEqual(delays, EstimatedDelays(
+            standard: LevelDelays(arrivalDelaySeconds: 0, departureDelaySeconds: nil),
+            safe: LevelDelays(arrivalDelaySeconds: 90, departureDelaySeconds: nil),
+            verySafe: LevelDelays(arrivalDelaySeconds: 240, departureDelaySeconds: -90)
+        ))
         let req = mock.requests[0]
         XCTAssertEqual(req.httpMethod, "GET")
         XCTAssertEqual(req.url?.absoluteString, "https://env.api.example.com/routing/v1/estimated-delays?tripId=1:T%201&serviceDate=2026-08-21&stopPosition=3")
         XCTAssertEqual(req.value(forHTTPHeaderField: "apikey"), "secret-key")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.14")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.15")
         XCTAssertNotNil(req.value(forHTTPHeaderField: "x-spider-sdk"))
         XCTAssertNil(req.value(forHTTPHeaderField: "if-none-match"))
     }
@@ -1210,8 +1239,8 @@ final class RoutingTests: XCTestCase {
 
     func testEstimatedDelaysMissingOrUnknownLevelIsDecodingFailure() async throws {
         for entries in [
-            #"[{"reliability":"STANDARD","delay":0},{"reliability":"SAFE","delay":90}]"#,
-            #"[{"reliability":"STANDARD","delay":0},{"reliability":"SAFE","delay":90},{"reliability":"P99","delay":300}]"#,
+            #"[{"reliability":"STANDARD","arrivalDelay":0},{"reliability":"SAFE","arrivalDelay":90}]"#,
+            #"[{"reliability":"STANDARD","arrivalDelay":0},{"reliability":"SAFE","arrivalDelay":90},{"reliability":"P99","arrivalDelay":300}]"#,
         ] {
             let (client, _) = makeClient { _ in json(#"{"estimatedDelays":\#(entries)}"#) }
             let result = try await client.routing.estimatedDelays("1:T1", serviceDate: "2026-08-21", stopPosition: 0)

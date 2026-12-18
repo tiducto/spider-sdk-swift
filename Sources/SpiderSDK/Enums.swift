@@ -166,9 +166,11 @@ public enum InputField: String, Sendable, CaseIterable {
     }
 }
 
-/// A delay level: the level a trip plan plans each leg's arrival with (`PlanOptions.reliability`), and the level
-/// `typicalDelaySeconds` is given at (`departures`, `trip`). Each is a percentile of the trip's recorded delay at a
-/// stop on the service date's day type. Nil wherever it is taken means the timetable. Sent, never decoded.
+/// A delay level: the level a trip plan plans with (`PlanOptions.reliability`): it boards only trips whose level
+/// departure the rider makes and arrives at the level arrival. It is also the level the typical delays and level
+/// times are given at (`departures`, `trip`). Each is a percentile of the trip's recorded delay at a stop on the
+/// service date's day type: how late it arrives, for an arrival, and how early it departs, for a departure. Nil
+/// wherever it is taken means the timetable. Sent, never decoded.
 public enum Reliability: String, Sendable, CaseIterable {
     /// p50 of recorded delay.
     case standard = "STANDARD"
