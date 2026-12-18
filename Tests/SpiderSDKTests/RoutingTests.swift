@@ -13,7 +13,7 @@ final class RoutingTests: XCTestCase {
           "to":{"name":"B","stopPosition":5,"stop":{"gtfsId":"S2","wheelchairBoarding":"NOT_POSSIBLE","platformCode":"B","zoneId":"0"}},
           "mode":"BUS","route":{"gtfsId":"1:R12","shortName":"12","longName":"Line 12","color":"FF0000","textColor":"FFFFFF"},"headsign":"Downtown",
           "realtimeState":"SCHEDULED","realTime":false,"serviceDate":"2026-08-21","distance":1500.0,"duration":900,
-          "trip":{"gtfsId":"T1","bikesAllowed":"ALLOWED"},"typicalArrivalDelay":90,"typicalDepartureDelay":-60,"interlineWithPreviousLeg":true,"pickupType":"COORDINATE_WITH_DRIVER","dropoffType":"CALL_AGENCY",
+          "trip":{"gtfsId":"T1","bikesAllowed":"ALLOWED"},"typicalArrivalDelay":90,"typicalDepartureDelay":-60,"typicalStartArrivalDelay":75,"interlineWithPreviousLeg":true,"pickupType":"COORDINATE_WITH_DRIVER","dropoffType":"CALL_AGENCY",
           "legGeometry":{"points":"_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI"}
         }]
       }],
@@ -52,6 +52,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(leg.toZoneId, "0")
         XCTAssertEqual(leg.typicalArrivalDelaySeconds, 90)
         XCTAssertEqual(leg.typicalDepartureDelaySeconds, -60)
+        XCTAssertEqual(leg.typicalStartArrivalDelaySeconds, 75)
         // The level times: be at the stop by the start level, arrive by the end level.
         XCTAssertEqual(leg.startLevel, "2026-08-21T09:59:00Z")
         XCTAssertEqual(leg.startLevelDelaySeconds, -60)
@@ -70,8 +71,8 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(req.path, "/routing/v1/plan")
         XCTAssertEqual(req.httpMethod, "POST")
         XCTAssertEqual(req.value(forHTTPHeaderField: "apikey"), "secret-key")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.15")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-sdk"), "swift/1.15.0")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.16")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-sdk"), "swift/1.16.0")
         XCTAssertEqual(req.value(forHTTPHeaderField: "content-type"), "application/json")
         let body = req.bodyJSON
         XCTAssertNil(body["id"])
@@ -684,7 +685,7 @@ final class RoutingTests: XCTestCase {
           "itineraries":[{"start":"2026-08-21T10:00:00Z","end":"2026-08-21T10:01:00Z","duration":60,"waitingTime":0,"numberOfTransfers":0,"legs":[{
             "start":{"scheduledTime":"2026-08-21T10:00:00Z","estimated":null},"end":{"scheduledTime":"2026-08-21T10:01:00Z","estimated":null},
             "from":{"name":"A","stop":null},"to":{"name":"B","stop":null},"mode":"HOVERCRAFT","realtimeState":"TELEPORTED","realTime":false,
-            "typicalArrivalDelay":null,"serviceDate":null,"route":null,"headsign":null,"trip":null,
+            "typicalArrivalDelay":null,"typicalStartArrivalDelay":null,"serviceDate":null,"route":null,"headsign":null,"trip":null,
             "distance":80.0,"duration":60,"interlineWithPreviousLeg":false,"pickupType":"BY_DRONE","dropoffType":"SCHEDULED","legGeometry":{"points":""}
           }]}],
           "pageInfo":{"hasNextPage":false,"hasPreviousPage":false,"startCursor":null,"endCursor":null,"searchWindowUsed":null},
@@ -709,6 +710,7 @@ final class RoutingTests: XCTestCase {
         // A leg with no route or stops (a walk) has no display fields, no typical delay and no interline.
         XCTAssertNil(leg.typicalArrivalDelaySeconds)
         XCTAssertNil(leg.typicalDepartureDelaySeconds)
+        XCTAssertNil(leg.typicalStartArrivalDelaySeconds)
         XCTAssertNil(leg.startLevel)
         XCTAssertNil(leg.endLevel)
         XCTAssertNil(leg.startLevelDelaySeconds)
@@ -1225,7 +1227,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(req.httpMethod, "GET")
         XCTAssertEqual(req.url?.absoluteString, "https://env.api.example.com/routing/v1/estimated-delays?tripId=1:T%201&serviceDate=2026-08-21&stopPosition=3")
         XCTAssertEqual(req.value(forHTTPHeaderField: "apikey"), "secret-key")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.15")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.16")
         XCTAssertNotNil(req.value(forHTTPHeaderField: "x-spider-sdk"))
         XCTAssertNil(req.value(forHTTPHeaderField: "if-none-match"))
     }

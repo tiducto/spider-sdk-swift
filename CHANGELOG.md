@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.16.0
+
+Targets Spider API contract 1.16. Additive.
+
+### Added
+
+- **`Leg.typicalStartArrivalDelaySeconds`** (`Int?`, never below 0): the history's arrival delay at the boarding
+  stop at the requested `PlanOptions.reliability`, the same history as `typicalArrivalDelaySeconds` taken at the
+  boarding stop, and equal to `TripStop.typicalArrivalDelaySeconds` for that stop at that level. It moves none of the
+  leg's times. Nil without `reliability`, for a live trip, without history, and on a walk leg.
+
 ## 1.15.0
 
 Targets Spider API contract 1.15. Breaking (the typical-delay rename and the `EstimatedDelays` shape), released as a

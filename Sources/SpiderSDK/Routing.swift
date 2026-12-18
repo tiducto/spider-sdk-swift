@@ -35,6 +35,12 @@ public struct Leg: Sendable, Equatable {
     /// when no reliability was requested, the trip has live realtime or no delay history, and on a walk leg.
     public let typicalArrivalDelaySeconds: Int?
     public let typicalDepartureDelaySeconds: Int?
+    /// The history's arrival delay at the boarding stop at the requested `PlanOptions.reliability` (never below 0): the
+    /// same history as `typicalArrivalDelaySeconds`, taken at the boarding stop instead of the alighting stop, and
+    /// equal to `TripStop.typicalArrivalDelaySeconds` for that stop at that level. It moves none of the leg's times.
+    /// History only: nil when no reliability was requested, the trip has live realtime or no delay history, and on a
+    /// walk leg.
+    public let typicalStartArrivalDelaySeconds: Int?
     public let fromName: String
     public let toName: String
     /// Nil when the place is not a stop, as for an origin or destination coordinate.
@@ -1052,6 +1058,7 @@ private func mapLeg(_ w: SpiderContract.Leg) -> Leg {
         serviceDate: w.serviceDate,
         typicalArrivalDelaySeconds: w.typicalArrivalDelay,
         typicalDepartureDelaySeconds: w.typicalDepartureDelay,
+        typicalStartArrivalDelaySeconds: w.typicalStartArrivalDelay,
         fromName: w.from.name,
         toName: w.to.name,
         fromGtfsId: w.from.stop?.gtfsId,

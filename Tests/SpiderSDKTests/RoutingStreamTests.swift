@@ -24,7 +24,15 @@ final class RoutingStreamTests: XCTestCase {
                   "to":   { "name": "Dest",   "stop": { "gtfsId": "1:B", "wheelchairBoarding": "NO_INFORMATION" } },
                   "route": { "gtfsId": "1:R12", "shortName": "12" }, "trip": { "gtfsId": "1:T", "bikesAllowed": "ALLOWED" },
                   "headsign": "Dest", "distance": 9000.0, "duration": 1800,
-                  "typicalArrivalDelay": 150, "interlineWithPreviousLeg": true, "pickupType": "SCHEDULED", "dropoffType": "COORDINATE_WITH_DRIVER", "legGeometry": { "points": "_izlhA~rlgdF" }
+                  "typicalArrivalDelay": 150, "typicalStartArrivalDelay": 45, "interlineWithPreviousLeg": true, "pickupType": "SCHEDULED", "dropoffType": "COORDINATE_WITH_DRIVER", "legGeometry": { "points": "_izlhA~rlgdF" }
+                },
+                {
+                  "mode": "WALK",
+                  "start": { "scheduledTime": "2026-07-15T08:30:00Z" }, "end": { "scheduledTime": "2026-07-15T08:35:00Z" },
+                  "realtimeState": "SCHEDULED", "realTime": false, "serviceDate": null,
+                  "from": { "name": "Dest" }, "to": { "name": "Destination" },
+                  "distance": 300.0, "duration": 300, "typicalArrivalDelay": null, "typicalStartArrivalDelay": null,
+                  "interlineWithPreviousLeg": false, "pickupType": "SCHEDULED", "dropoffType": "SCHEDULED", "legGeometry": { "points": "" }
                 }
               ]
             }
@@ -50,6 +58,8 @@ final class RoutingStreamTests: XCTestCase {
         XCTAssertEqual(leg.fromGtfsId, "1:A")
         XCTAssertEqual(leg.toGtfsId, "1:B")
         XCTAssertEqual(leg.typicalArrivalDelaySeconds, 150)
+        XCTAssertEqual(leg.typicalStartArrivalDelaySeconds, 45)
+        XCTAssertNil(itinerary.legs[1].typicalStartArrivalDelaySeconds)
         XCTAssertTrue(leg.interlineWithPreviousLeg)
         XCTAssertEqual(leg.pickupType, .scheduled)
         XCTAssertEqual(leg.dropoffType, .coordinateWithDriver)
@@ -315,7 +325,7 @@ final class RoutingStreamTests: XCTestCase {
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "accept"), "text/event-stream")
         XCTAssertEqual(request.value(forHTTPHeaderField: "content-type"), "application/json")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "x-spider-contract-version"), "1.15")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-spider-contract-version"), "1.16")
         let body = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(StubStreamProtocol.requestBody)) as? [String: Any])
         XCTAssertNil(body["id"])
         XCTAssertNil(body["variables"])
