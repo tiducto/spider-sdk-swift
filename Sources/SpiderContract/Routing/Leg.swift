@@ -22,6 +22,8 @@ public struct Leg: Codable, Sendable {
     public let legGeometry: Geometry
     /// Seconds of delay applied to this leg's arrival at the requested `reliability`: that level's percentile of the trip's recorded delay at the alighting stop on the service date's day type, from the environment's realtime history. Never below 0. At each level, no trip arrives at a stop, delay applied, before an earlier trip of the same pattern does. Null when `reliability` is omitted, when the trip has live realtime, a canceled trip included, or when there is no history, and on a walk leg.
     public let typicalArrivalDelay: Int?
+    /// Seconds of departure delay at the requested `reliability`: that level's percentile of how early the trip has departed the boarding stop on the service date's day type, from the environment's realtime history, as an offset from the scheduled departure. Never above 0. Null when `reliability` is omitted, when the trip has live realtime, a canceled trip included, or when there is no history, and on a walk leg.
+    public let typicalDepartureDelay: Int?
     /// The GTFS service date of the leg's trip, `YYYY-MM-DD`; null on a walk leg.
     public let serviceDate: String?
     /// Null on a walk leg.
@@ -48,6 +50,7 @@ public struct Leg: Codable, Sendable {
         interlineWithPreviousLeg: Bool,
         legGeometry: Geometry,
         typicalArrivalDelay: Int? = nil,
+        typicalDepartureDelay: Int? = nil,
         serviceDate: String? = nil,
         route: Route? = nil,
         headsign: String? = nil,
@@ -68,6 +71,7 @@ public struct Leg: Codable, Sendable {
         self.interlineWithPreviousLeg = interlineWithPreviousLeg
         self.legGeometry = legGeometry
         self.typicalArrivalDelay = typicalArrivalDelay
+        self.typicalDepartureDelay = typicalDepartureDelay
         self.serviceDate = serviceDate
         self.route = route
         self.headsign = headsign
