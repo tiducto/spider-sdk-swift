@@ -17,14 +17,24 @@ public struct Leg: Sendable, Equatable {
     public let endEstimated: String?
     public let startDelaySeconds: Int?
     public let endDelaySeconds: Int?
+    /// The start and end times (ISO-8601) at the requested `PlanOptions.reliability`, and their difference from the
+    /// schedule in seconds. `startLevel` is the departure at that level, the time to be at the stop by; `endLevel` is
+    /// the arrival at that level. Nil when no reliability was requested, on a walk leg, and for a live trip without a
+    /// level prediction at that stop.
+    public let startLevel: String?
+    public let endLevel: String?
+    public let startLevelDelaySeconds: Int?
+    public let endLevelDelaySeconds: Int?
     public let isRealtime: Bool
     /// The realtime state of the leg's trip; `.scheduled` on a walk leg.
     public let realtimeState: RealtimeState
     /// Nil on a walk leg.
     public let serviceDate: String?
-    /// The delay in seconds planned onto this leg's arrival at the requested `PlanOptions.reliability`. Nil when
-    /// no reliability was requested, the trip has live realtime or no delay history, and on a walk leg.
+    /// The delay in seconds planned onto this leg's arrival at the requested `PlanOptions.reliability` (never below
+    /// 0), and the history's early departure from the boarding stop at that level (never above 0). History only: nil
+    /// when no reliability was requested, the trip has live realtime or no delay history, and on a walk leg.
     public let typicalArrivalDelaySeconds: Int?
+    public let typicalDepartureDelaySeconds: Int?
     public let fromName: String
     public let toName: String
     /// Nil when the place is not a stop, as for an origin or destination coordinate.
@@ -130,9 +140,16 @@ public struct Departure: Sendable, Equatable {
     public let realtimeTimeEpochMs: Int64
     public let isRealtime: Bool
     public let realtimeState: RealtimeState
-    /// The delay in seconds at this stop for this trip at the requested reliability. Nil when no reliability is
-    /// passed, the trip has live realtime, or there is no history.
-    public let typicalDelaySeconds: Int?
+    /// The history's arrival delay (never below 0) and departure delay (never above 0) in seconds at this stop for
+    /// this trip at the requested reliability. Nil when no reliability is passed, the trip has live realtime, or there
+    /// is no history.
+    public let typicalArrivalDelaySeconds: Int?
+    public let typicalDepartureDelaySeconds: Int?
+    /// The predicted arrival and departure at the requested reliability: late arrival, early departure. A live trip's
+    /// are predicted from what its vehicle has passed. Nil when no reliability is passed, on a canceled trip, and for
+    /// a live trip at a passed stop or without a level prediction.
+    public let levelArrivalEpochMs: Int64?
+    public let levelDepartureEpochMs: Int64?
     public let headsign: String?
     public let tripGtfsId: String
     /// The GTFS service date (`YYYY-MM-DD`) this departure's trip runs on — the previous day for a night
@@ -177,9 +194,16 @@ public struct TripStop: Sendable, Equatable {
     public let realtimeArrivalEpochMs: Int64
     public let realtimeDepartureEpochMs: Int64
     public let isRealtime: Bool
-    /// The delay in seconds at this stop for this trip at the requested reliability. Nil when no reliability is
-    /// passed, the trip has live realtime, or there is no history.
-    public let typicalDelaySeconds: Int?
+    /// The history's arrival delay (never below 0) and departure delay (never above 0) in seconds at this stop for
+    /// this trip at the requested reliability. Nil when no reliability is passed, the trip has live realtime, or there
+    /// is no history.
+    public let typicalArrivalDelaySeconds: Int?
+    public let typicalDepartureDelaySeconds: Int?
+    /// The predicted arrival and departure at the requested reliability: late arrival, early departure. A live trip's
+    /// are predicted from what its vehicle has passed. Nil when no reliability is passed, on a canceled trip, and for
+    /// a live trip at a passed stop or without a level prediction.
+    public let levelArrivalEpochMs: Int64?
+    public let levelDepartureEpochMs: Int64?
     public let wheelchairBoarding: WheelchairBoarding?
     /// The platform (GTFS `platform_code`) and fare zone (GTFS `zone_id`) of the stop, when the feed has them.
     public let platformCode: String?
@@ -226,13 +250,21 @@ public struct StopDepartures: Sendable, Equatable {
     public let departures: [Departure]
 }
 
-/// The per-level delay history at one stop of one trip run, in seconds. History only: live realtime never changes
-/// it, so it is present for a live trip whose `typicalDelaySeconds` is nil. For a trip without live realtime each
-/// level equals `trip`'s `typicalDelaySeconds` at that level wherever that is not nil. A level with no shift is 0.
+/// The per-level delay history at one stop of one trip run. History only: live realtime never changes it, so it is
+/// present for a live trip whose `typicalArrivalDelaySeconds` and `typicalDepartureDelaySeconds` are nil. For a trip
+/// without live realtime each level equals `trip`'s typical delays at that level wherever those are not nil.
 public struct EstimatedDelays: Sendable, Equatable {
-    public let standardSeconds: Int
-    public let safeSeconds: Int
-    public let verySafeSeconds: Int
+    public let standard: LevelDelays
+    public let safe: LevelDelays
+    public let verySafe: LevelDelays
+}
+
+/// The delay history at one reliability level, in seconds.
+public struct LevelDelays: Sendable, Equatable {
+    /// How late the trip arrives at the level; never below 0, 0 with no shift.
+    public let arrivalDelaySeconds: Int
+    /// How early the trip departs at the level; never above 0. Nil when the history has no early side at this stop.
+    public let departureDelaySeconds: Int?
 }
 
 /// A single trip's route, stops, and geometry.
@@ -556,7 +588,7 @@ public final class SpiderRouting {
     /// Departures from a stop, soonest first: at most `numberOfDepartures` (from 1 up to the environment's
     /// limit), leaving within `timeRangeSeconds` (above 0, up to 24 h) of `startTime` (nil = now). A
     /// `timeRangeSeconds` outside that range fails as `.badRequest` (field `timeRange`) without a request.
-    /// `reliability` is the level `typicalDelaySeconds` is given at; nil leaves it nil.
+    /// `reliability` is the level the typical delays and level times are given at; nil leaves them nil.
     ///
     /// `excludedModes` leaves out every departure whose `mode` is in it. The API drops them before it counts
     /// `numberOfDepartures`, so the board still holds up to `numberOfDepartures` departures of the other modes, and
@@ -611,7 +643,7 @@ public final class SpiderRouting {
     }
 
     /// A single trip run's stops, times, and geometry: `tripId` on `serviceDate` (`YYYY-MM-DD`, a `Leg`'s or
-    /// `Departure`'s `serviceDate`). `reliability` is the level `typicalDelaySeconds` is given at; nil leaves it nil.
+    /// `Departure`'s `serviceDate`). `reliability` is the level the typical delays and level times are given at; nil leaves them nil.
     /// `startTime` picks the run of a frequency-based trip by its start time, a GTFS time `H:MM:SS` or `HH:MM:SS`
     /// (hours up to 99) compared as a time, the value a realtime `LiveVehicle.startTime` or `TripUpdate.startTime`
     /// carries; nil or empty answers the trip's first run on `serviceDate`, and a start time no run has is
@@ -1011,10 +1043,15 @@ private func mapLeg(_ w: SpiderContract.Leg) -> Leg {
         endEstimated: w.end.estimated?.time,
         startDelaySeconds: parseDelaySeconds(w.start.estimated?.delay),
         endDelaySeconds: parseDelaySeconds(w.end.estimated?.delay),
+        startLevel: w.start.level?.time,
+        endLevel: w.end.level?.time,
+        startLevelDelaySeconds: parseDelaySeconds(w.start.level?.delay),
+        endLevelDelaySeconds: parseDelaySeconds(w.end.level?.delay),
         isRealtime: w.realTime,
         realtimeState: RealtimeState.fromWire(w.realtimeState.rawValue),
         serviceDate: w.serviceDate,
         typicalArrivalDelaySeconds: w.typicalArrivalDelay,
+        typicalDepartureDelaySeconds: w.typicalDepartureDelay,
         fromName: w.from.name,
         toName: w.to.name,
         fromGtfsId: w.from.stop?.gtfsId,
@@ -1117,7 +1154,10 @@ private func mapDepartures(_ stop: DepartureBoard) -> [Departure] {
             realtimeTimeEpochMs: Int64(st.serviceDay + st.realtimeDeparture) * 1000,
             isRealtime: st.realtime,
             realtimeState: RealtimeState.fromWire(st.realtimeState.rawValue),
-            typicalDelaySeconds: st.typicalDelay,
+            typicalArrivalDelaySeconds: st.typicalArrivalDelay,
+            typicalDepartureDelaySeconds: st.typicalDepartureDelay,
+            levelArrivalEpochMs: st.levelArrival.map { Int64(st.serviceDay + $0) * 1000 },
+            levelDepartureEpochMs: st.levelDeparture.map { Int64(st.serviceDay + $0) * 1000 },
             headsign: st.headsign,
             tripGtfsId: st.trip.gtfsId,
             serviceDate: st.serviceDate,
@@ -1152,7 +1192,10 @@ private func mapTrip(_ w: TripTimetable, serviceDate: String) -> TripDetails {
             realtimeArrivalEpochMs: at(st.realtimeArrival),
             realtimeDepartureEpochMs: at(st.realtimeDeparture),
             isRealtime: st.realtime,
-            typicalDelaySeconds: st.typicalDelay,
+            typicalArrivalDelaySeconds: st.typicalArrivalDelay,
+            typicalDepartureDelaySeconds: st.typicalDepartureDelay,
+            levelArrivalEpochMs: st.levelArrival.map(at),
+            levelDepartureEpochMs: st.levelDeparture.map(at),
             wheelchairBoarding: WheelchairBoarding.fromWire(s.wheelchairBoarding.rawValue),
             platformCode: s.platformCode,
             zoneId: s.zoneId,
@@ -1184,8 +1227,12 @@ private func mapTrip(_ w: TripTimetable, serviceDate: String) -> TripDetails {
 
 // Keyed by each entry's `reliability`, not its position; a missing or unknown level is a decoding failure.
 private func mapEstimatedDelays(_ entries: [EstimatedDelay]) throws -> EstimatedDelays {
-    var byLevel: [SpiderContract.Reliability: Int] = [:]
-    for entry in entries { byLevel[entry.reliability] = entry.delay }
+    var byLevel: [SpiderContract.Reliability: LevelDelays] = [:]
+    for entry in entries {
+        byLevel[entry.reliability] = LevelDelays(
+            arrivalDelaySeconds: entry.arrivalDelay, departureDelaySeconds: entry.departureDelay
+        )
+    }
     guard let standard = byLevel[.standard], let safe = byLevel[.safe], let verySafe = byLevel[.verySafe],
           byLevel[.unknown] == nil else {
         let levels = entries.map(\.reliability.rawValue)
@@ -1196,7 +1243,7 @@ private func mapEstimatedDelays(_ entries: [EstimatedDelay]) throws -> Estimated
             ))
         )
     }
-    return EstimatedDelays(standardSeconds: standard, safeSeconds: safe, verySafeSeconds: verySafe)
+    return EstimatedDelays(standard: standard, safe: safe, verySafe: verySafe)
 }
 
 // MARK: - SSE plan-stream parsing

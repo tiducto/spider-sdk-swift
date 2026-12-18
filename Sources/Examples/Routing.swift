@@ -212,7 +212,10 @@ func estimatedDelays(client: SpiderClient) async throws {
     let result = try await client.routing.estimatedDelays("1:12345", serviceDate: "2026-01-01", stopPosition: 3)
     switch result {
     case .success(let delays?):
-        print("p50 \(delays.standardSeconds)s, p70 \(delays.safeSeconds)s, p90 \(delays.verySafeSeconds)s")
+        for (name, level) in [("p50", delays.standard), ("p70", delays.safe), ("p90", delays.verySafe)] {
+            let departure = level.departureDelaySeconds.map { "\($0)s" } ?? "n/a"
+            print("\(name): arrives \(level.arrivalDelaySeconds)s late, departs \(departure)")
+        }
     case .success(nil):
         print("no delay history for this stop")
     case .failure(let error):
