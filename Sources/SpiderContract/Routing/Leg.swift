@@ -9,7 +9,7 @@ public struct Leg: Codable, Sendable {
     public let realTime: Bool
     public let from: Place
     public let to: Place
-    /// Metres.
+    /// Metres. On a leg with `interlineWithPreviousLeg`, it includes the path the vehicle drives from where the previous leg's `legGeometry` ended to this leg's first stop.
     public let distance: Double
     /// Seconds.
     public let duration: Int
@@ -19,6 +19,7 @@ public struct Leg: Codable, Sendable {
     public let dropoffType: PickupDropoffType
     /// True on a transit leg ridden in the same vehicle as the previous leg: the vehicle carries on as another trip, often under another line number, and the rider stays on board. That change is not counted in `numberOfTransfers`. False on every other leg.
     public let interlineWithPreviousLeg: Bool
+    /// The leg's path. On a leg with `interlineWithPreviousLeg`, it starts where the previous leg's `legGeometry` ended: where the vehicle drives from the previous trip's last stop to this trip's first (`trip`'s `continuesAs.handOffGeometry`), that path comes first, and `distance` includes it.
     public let legGeometry: Geometry
     /// Seconds of delay applied to this leg's arrival at the requested `reliability`: that level's percentile of the trip's recorded delay at the alighting stop on the service date's day type, from the environment's realtime history. Never below 0. At each level, no trip arrives at a stop, delay applied, before an earlier trip of the same pattern does. Null when `reliability` is omitted, when the trip has live realtime, a canceled trip included, or when there is no history, and on a walk leg.
     public let typicalArrivalDelay: Int?
