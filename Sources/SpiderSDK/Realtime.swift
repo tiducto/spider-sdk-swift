@@ -60,6 +60,23 @@ public struct StopTimeUpdate: Sendable, Equatable {
     public let arrivalDelay: Int?
     public let departureDelay: Int?
     public let scheduleRelationship: String?
+    public let levelDelays: StopLevelDelays?
+}
+
+/// The stop's arrival and departure at each reliability level, as seconds from the schedule. They keep a routing
+/// response's level times current (`levelArrivalEpochMs`, `levelDepartureEpochMs`, and a leg's `startLevel` and
+/// `endLevel`). Present on the stops ahead of a run Spider predicts from vehicle positions; nil on the others.
+public struct StopLevelDelays: Sendable, Equatable {
+    public let standard: StopLevelDelay
+    public let safe: StopLevelDelay
+    public let verySafe: StopLevelDelay
+}
+
+/// A stop's predicted delay at one reliability level, in seconds from the schedule, positive when late. A nil side
+/// has no level prediction.
+public struct StopLevelDelay: Sendable, Equatable {
+    public let arrivalDelay: Int?
+    public let departureDelay: Int?
 }
 
 /// A trip's live schedule deviation. Delay values are in seconds; ids are feed-prefixed (`<feedId>:<id>`).
@@ -488,7 +505,23 @@ private func mapStopTimeUpdate(_ s: StopTimeUpdateDto) -> StopTimeUpdate {
     StopTimeUpdate(
         stopId: s.stopId, stopSequence: s.stopSequence,
         arrivalDelay: s.arrivalDelay, departureDelay: s.departureDelay,
-        scheduleRelationship: s.scheduleRelationship
+        scheduleRelationship: s.scheduleRelationship,
+        levelDelays: mapStopLevelDelays(s.levelDelays)
+    )
+}
+
+// Keyed by each entry's `reliability`; a missing level has no prediction and an unknown one is skipped.
+private func mapStopLevelDelays(_ entries: [LevelDelayDto]?) -> StopLevelDelays? {
+    guard let entries, !entries.isEmpty else { return nil }
+    var byLevel: [String: StopLevelDelay] = [:]
+    for entry in entries {
+        byLevel[entry.reliability] = StopLevelDelay(arrivalDelay: entry.arrivalDelay, departureDelay: entry.departureDelay)
+    }
+    let none = StopLevelDelay(arrivalDelay: nil, departureDelay: nil)
+    return StopLevelDelays(
+        standard: byLevel[Reliability.standard.rawValue] ?? none,
+        safe: byLevel[Reliability.safe.rawValue] ?? none,
+        verySafe: byLevel[Reliability.verySafe.rawValue] ?? none
     )
 }
 
@@ -543,6 +576,13 @@ private struct StopTimeUpdateDto: Decodable {
     let arrivalDelay: Int?
     let departureDelay: Int?
     let scheduleRelationship: String?
+    let levelDelays: [LevelDelayDto]?
+}
+
+private struct LevelDelayDto: Decodable {
+    let reliability: String
+    let arrivalDelay: Int?
+    let departureDelay: Int?
 }
 
 private struct DelayDto: Decodable {

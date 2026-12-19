@@ -422,6 +422,38 @@ final class RealtimeTests: XCTestCase {
         XCTAssertTrue(mock.requests.isEmpty)
     }
 
+    func testStopTimeUpdatesMapLevelDelaysByReliability() async throws {
+        let body = """
+        {"serviceDate":"2026-01-01","delays":[{"tripId":"1:T1","stopTimeUpdates":[\
+        {"stopId":"1:S1","arrivalDelay":60,"departureDelay":30,"levelDelays":[{"reliability":"STANDARD","arrivalDelay":60,"departureDelay":30},{"reliability":"SAFE","arrivalDelay":120,"departureDelay":0},{"reliability":"VERY_SAFE","arrivalDelay":240,"departureDelay":-30}]},\
+        {"stopId":"1:S2","levelDelays":[{"reliability":"VERY_SAFE","arrivalDelay":300},{"reliability":"STANDARD","departureDelay":45},{"reliability":"SAFE"}]},\
+        {"stopId":"1:S3","levelDelays":[{"reliability":"SAFE","arrivalDelay":90},{"reliability":"EXTRA_SAFE","arrivalDelay":999}]},\
+        {"stopId":"1:S4","arrivalDelay":10},\
+        {"stopId":"1:S5","levelDelays":[]}]}],"missing":[]}
+        """
+        let (client, _) = makeClient { _ in json(body) }
+        let result = try await client.realtime.delays(serviceDate: "2026-01-01", tripIds: ["1:T1"])
+        guard case .success(let delays) = result else { return XCTFail("expected success") }
+        let stops = try XCTUnwrap(delays.delayFor(tripId: "1:T1")).stopTimeUpdates
+        let none = StopLevelDelay(arrivalDelay: nil, departureDelay: nil)
+
+        XCTAssertEqual(stops[0].levelDelays, StopLevelDelays(
+            standard: StopLevelDelay(arrivalDelay: 60, departureDelay: 30),
+            safe: StopLevelDelay(arrivalDelay: 120, departureDelay: 0),
+            verySafe: StopLevelDelay(arrivalDelay: 240, departureDelay: -30)
+        ))
+        XCTAssertEqual(stops[1].levelDelays, StopLevelDelays(
+            standard: StopLevelDelay(arrivalDelay: nil, departureDelay: 45),
+            safe: none,
+            verySafe: StopLevelDelay(arrivalDelay: 300, departureDelay: nil)
+        ))
+        XCTAssertEqual(stops[2].levelDelays, StopLevelDelays(
+            standard: none, safe: StopLevelDelay(arrivalDelay: 90, departureDelay: nil), verySafe: none
+        ))
+        XCTAssertNil(stops[3].levelDelays)
+        XCTAssertNil(stops[4].levelDelays)
+    }
+
     func testVehicleForTrip404IsSoftNull() async throws {
         let (client, _) = makeClient { _ in json("{}", status: 404) }
         let result = try await client.realtime.vehicleForTrip("1:T1", serviceDate: "2026-01-01")
@@ -543,6 +575,6 @@ final class EnumsAndPolylineTests: XCTestCase {
 
     func testClientExposesContractVersion() {
         let (client, _) = makeClient { _ in json("{}") }
-        XCTAssertEqual(client.contractVersion, "1.16")
+        XCTAssertEqual(client.contractVersion, "1.17")
     }
 }
