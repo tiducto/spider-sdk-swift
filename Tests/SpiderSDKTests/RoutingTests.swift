@@ -71,8 +71,8 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(req.path, "/routing/v1/plan")
         XCTAssertEqual(req.httpMethod, "POST")
         XCTAssertEqual(req.value(forHTTPHeaderField: "apikey"), "secret-key")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.17")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-sdk"), "swift/1.17.0")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.18")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-sdk"), "swift/1.18.0")
         XCTAssertEqual(req.value(forHTTPHeaderField: "content-type"), "application/json")
         let body = req.bodyJSON
         XCTAssertNil(body["id"])
@@ -1153,6 +1153,61 @@ final class RoutingTests: XCTestCase {
         XCTAssertNil(trip.stops[1].dropoffType)
     }
 
+    func testTripMapsContinuationsWithAndWithoutHandOffGeometry() async throws {
+        let body = """
+        {"trip":{"gtfsId":"1:T1","tripHeadsign":"Airport","bikesAllowed":"ALLOWED","wheelchairAccessible":"POSSIBLE","route":{"gtfsId":"1:R12","shortName":"12","mode":"BUS"},"stoptimesForDate":[],"tripGeometry":null,
+          "continuesAs":{"trip":{"gtfsId":"1:T2","bikesAllowed":"ALLOWED"},"serviceDate":"2026-08-22","route":{"gtfsId":"1:R65","shortName":"65","longName":"Line 65","mode":"TROLLEYBUS","color":"2C82C8","textColor":"FFFFFF"},"tripHeadsign":"Zahrebska","handOffGeometry":{"points":"_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI"}},
+          "continuesFrom":{"trip":{"gtfsId":"1:T0","bikesAllowed":"NOT_ALLOWED"},"serviceDate":"2026-08-21","route":{"gtfsId":"1:R4","shortName":null,"longName":null,"mode":"BUS","color":null,"textColor":null},"tripHeadsign":null,"handOffGeometry":null}}}
+        """
+        let (client, _) = makeClient { _ in json(body) }
+        let result = try await client.routing.trip("1:T1", serviceDate: "2026-08-21")
+        guard case .success(let trip) = result else { return XCTFail("expected success") }
+        XCTAssertEqual(trip.geometry, [])
+        XCTAssertEqual(
+            trip.continuesAs,
+            TripContinuation(
+                gtfsId: "1:T2",
+                serviceDate: "2026-08-22",
+                routeGtfsId: "1:R65",
+                routeShortName: "65",
+                routeLongName: "Line 65",
+                routeColor: "2C82C8",
+                routeTextColor: "FFFFFF",
+                mode: .trolleybus,
+                headsign: "Zahrebska",
+                handOffGeometry: decodePolyline("_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI")
+            )
+        )
+        XCTAssertEqual(trip.continuesAs?.handOffGeometry.count, 3)
+        XCTAssertEqual(trip.continuesAs?.handOffGeometry.first, LatLon(lat: 38.5, lon: -120.2))
+        XCTAssertEqual(
+            trip.continuesFrom,
+            TripContinuation(
+                gtfsId: "1:T0",
+                serviceDate: "2026-08-21",
+                routeGtfsId: "1:R4",
+                routeShortName: nil,
+                routeLongName: nil,
+                routeColor: nil,
+                routeTextColor: nil,
+                mode: .bus,
+                headsign: nil,
+                handOffGeometry: []
+            )
+        )
+    }
+
+    func testTripContinuationsAbsentOrNullAreNil() async throws {
+        let base = #"{"gtfsId":"1:T1","bikesAllowed":"ALLOWED","wheelchairAccessible":"POSSIBLE","route":{"gtfsId":"1:R12","mode":"BUS"},"stoptimesForDate":[]"#
+        for extra in ["", #","continuesAs":null,"continuesFrom":null"#] {
+            let (client, _) = makeClient { _ in json(#"{"trip":"# + base + extra + "}}") }
+            let result = try await client.routing.trip("1:T1", serviceDate: "2026-08-21")
+            guard case .success(let trip) = result else { return XCTFail("expected success") }
+            XCTAssertNil(trip.continuesAs)
+            XCTAssertNil(trip.continuesFrom)
+        }
+    }
+
     func testTripSendsReliabilityOnlyWhenSetAndUnknownTripIsNotFound() async throws {
         let (client, mock) = makeClient { _ in json(#"{"trip":null}"#) }
         let error = try await client.routing.trip("1:NOPE", serviceDate: "2026-08-21").error
@@ -1227,7 +1282,7 @@ final class RoutingTests: XCTestCase {
         XCTAssertEqual(req.httpMethod, "GET")
         XCTAssertEqual(req.url?.absoluteString, "https://env.api.example.com/routing/v1/estimated-delays?tripId=1:T%201&serviceDate=2026-08-21&stopPosition=3")
         XCTAssertEqual(req.value(forHTTPHeaderField: "apikey"), "secret-key")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.17")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "x-spider-contract-version"), "1.18")
         XCTAssertNotNil(req.value(forHTTPHeaderField: "x-spider-sdk"))
         XCTAssertNil(req.value(forHTTPHeaderField: "if-none-match"))
     }

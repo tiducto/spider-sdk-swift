@@ -67,6 +67,8 @@ public struct Leg: Sendable, Equatable {
     /// has none.
     public let routeTextColor: String?
     public let headsign: String?
+    /// On a leg with `interlineWithPreviousLeg`, it includes the path the vehicle drives from where the previous leg's
+    /// `geometry` ended to this leg's first stop.
     public let distanceMeters: Double
     public let durationSeconds: Int
     /// Nil on a walk leg.
@@ -79,6 +81,9 @@ public struct Leg: Sendable, Equatable {
     public let accessibilityScore: Double?
     public let fromWheelchair: WheelchairBoarding?
     public let toWheelchair: WheelchairBoarding?
+    /// The leg's path. On a leg with `interlineWithPreviousLeg`, it starts where the previous leg's `geometry` ended:
+    /// the path the vehicle drives from the previous trip's last stop to this trip's first
+    /// (`TripDetails.continuesAs`'s `handOffGeometry`) comes first, and `distanceMeters` includes it.
     public let geometry: [LatLon]
     /// The boarding and alighting stops' positions in the leg's trip: the `TripStop` of `SpiderRouting.trip` for
     /// `tripGtfsId` and `serviceDate` with the same `TripStop.stopPosition` is that stop. Nil on a walk leg.
@@ -294,10 +299,53 @@ public struct TripDetails: Sendable, Equatable {
     /// The GTFS service date (`YYYY-MM-DD`) requested — the value to pass to `SpiderRealtime.delays`.
     public let serviceDate: String
     public let stops: [TripStop]
+    /// The trip's path, from its first stop to its last; empty when the feed has no shapes. It never includes the
+    /// path the vehicle drives to or from another trip (`continuesAs` and `continuesFrom` `handOffGeometry`).
     public let geometry: [LatLon]
     /// The vehicle running the trip run answered (`serviceDate`, and `startTime` for a frequency-based trip). Nil
     /// until a vehicle is matched to the run.
     public let vehicle: TripVehicle?
+    /// The trip the same vehicle runs next, on which a rider stays on board: a plan that rides this trip to its last
+    /// stop and on carries on with it in a leg with `Leg.interlineWithPreviousLeg`. It is the next trip of this trip's
+    /// block on the same service day that starts at this trip's last stop or at one close by, no earlier than this
+    /// trip arrives there, or the trip the feed names as a stay-seated transfer. Realtime is merged in. Nil for the
+    /// last trip of a block, when the next trip starts elsewhere or too early, for a frequency-based trip, when this
+    /// trip or the next is canceled, and on a date this trip does not run.
+    public let continuesAs: TripContinuation?
+    /// The trip the same vehicle runs right before this one, on which a rider stays on board into this trip: the trip
+    /// whose `continuesAs` is this one. Realtime is merged in. Nil for the first trip of a block, when this trip
+    /// starts elsewhere than where the previous one ends or before it arrives there, for a frequency-based trip, when
+    /// this trip or the previous one is canceled, and on a date this trip does not run.
+    public let continuesFrom: TripContinuation?
+}
+
+/// A trip the same vehicle runs right after or right before a `TripDetails` trip, on which a rider stays on board:
+/// `TripDetails.continuesAs` and `TripDetails.continuesFrom`. `SpiderRouting.trip` answers its stops and times when
+/// called with its `gtfsId` and `serviceDate`.
+public struct TripContinuation: Sendable, Equatable {
+    public let gtfsId: String
+    /// Its GTFS service date (`YYYY-MM-DD`): the value to pass to `SpiderRouting.trip`. A vehicle's day can run past
+    /// midnight, so it can differ from the answered trip's `TripDetails.serviceDate`.
+    public let serviceDate: String
+    public let routeGtfsId: String
+    public let routeShortName: String?
+    public let routeLongName: String?
+    /// The route's colour: raw GTFS hex without `#` (e.g. `"FF0000"`), passed through as the feed gives it.
+    /// Nil when the feed has none.
+    public let routeColor: String?
+    /// The colour of text drawn on `routeColor`: raw GTFS hex without `#` (e.g. `"FFFFFF"`). Nil when the feed
+    /// has none.
+    public let routeTextColor: String?
+    public let mode: TransitMode
+    /// Nil when the feed has none.
+    public let headsign: String?
+    /// The path the vehicle drives between the two trips. On `continuesAs`, from where the answered trip's `geometry`
+    /// ends, at its last stop, to where the next trip's starts, at its first stop; on `continuesFrom`, from where the
+    /// previous trip's ends to where the answered trip's starts: the same path seen from the other trip. Neither
+    /// trip's `geometry` includes it, so no `TripStop.geometryIndex` moves: a rider who gets off at the last stop, or
+    /// on at the first, never rides it. A plan's leg with `Leg.interlineWithPreviousLeg` starts with it. Empty when the
+    /// two lines meet at one place, and when the path is not known.
+    public let handOffGeometry: [LatLon]
 }
 
 /// Options for a trip-plan search. `departAt`/`arriveBy` are mutually exclusive (arriveBy wins if both set;
@@ -1228,7 +1276,24 @@ private func mapTrip(_ w: TripTimetable, serviceDate: String) -> TripDetails {
         serviceDate: serviceDate,
         stops: stops,
         geometry: w.tripGeometry.map { decodePolyline($0.points) } ?? [],
-        vehicle: w.vehicle.map(mapTripVehicle)
+        vehicle: w.vehicle.map(mapTripVehicle),
+        continuesAs: w.continuesAs.map(mapTripContinuation),
+        continuesFrom: w.continuesFrom.map(mapTripContinuation)
+    )
+}
+
+private func mapTripContinuation(_ w: SpiderContract.TripContinuation) -> TripContinuation {
+    TripContinuation(
+        gtfsId: w.trip.gtfsId,
+        serviceDate: w.serviceDate,
+        routeGtfsId: w.route.gtfsId,
+        routeShortName: w.route.shortName,
+        routeLongName: w.route.longName,
+        routeColor: w.route.color,
+        routeTextColor: w.route.textColor,
+        mode: TransitMode.fromWire(w.route.mode.rawValue),
+        headsign: w.tripHeadsign,
+        handOffGeometry: w.handOffGeometry.map { decodePolyline($0.points) } ?? []
     )
 }
 
